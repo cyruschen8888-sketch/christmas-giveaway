@@ -651,4 +651,132 @@
       }
 
       function submitGuess() {
+        if (currentCol < 5) {
+          setToast('Enter 5 letters first!');
+          return;
+        }
+        const guess = grid[currentRow].join('');
+        const targetArr = targetWord.split('');
+        const result = Array(5).fill('absent');
+        const counts = {};
+
+        for (let i = 0; i < 5; i++) {
+          counts[targetArr[i]] = (counts[targetArr[i]] || 0) + 1;
+        }
+        for (let i = 0; i < 5; i++) {
+          if (guess[i] === targetArr[i]) {
+            result[i] = 'correct';
+            counts[guess[i]]--;
+          }
+        }
+        for (let i = 0; i < 5; i++) {
+          if (result[i] === 'absent' && counts[guess[i]] > 0) {
+            result[i] = 'present';
+            counts[guess[i]]--;
+          }
+        }
+
+        for (let i = 0; i < 5; i++) {
+          const tile = document.getElementById(`tile-${currentRow}-${i}`);
+          if (tile) {
+            tile.classList.add(result[i]);
+          }
+          updateKeyColor(guess[i], result[i]);
+        }
+
+        if (guess === targetWord) {
+          roundActive = false;
+          modalOpen = true;
+          const stock = getStock();
+          if (stock > 0) {
+            setStock(stock - 1);
+            resultTitle.textContent = '🎉 You Won!';
+            resultMessage.innerHTML = `You solved <strong>${targetWord}</strong>!<br><br>Your prize:<br><strong style="color:#f5c86b; font-size:1.15rem;">Discord Nitro (1 Month)</strong><br><br>Take a screenshot of this screen and DM the host to claim.`;
+          } else {
+            resultTitle.textContent = '🎄 Great Solve!';
+            resultMessage.innerHTML = `You solved <strong>${targetWord}</strong>! However, the <strong>Discord Nitro (1 Month)</strong> prize has already been claimed (0/1 left).`;
+          }
+          resultModal.classList.add('open');
+          return;
+        }
+
+        currentRow++;
+        currentCol = 0;
+
+        if (currentRow >= 6) {
+          roundActive = false;
+          modalOpen = true;
+          resultTitle.textContent = 'So Close!';
+          resultMessage.innerHTML = `The word was <strong>${targetWord}</strong>. Since trials are infinite, try a fresh word!`;
+          resultModal.classList.add('open');
+        }
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (hostModalOpen && document.activeElement === pinInput) return;
+
+        const key = e.key.toUpperCase();
         if (
+          e.key === 'F12' ||
+          ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I','J','C'].includes(key)) ||
+          ((e.ctrlKey || e.metaKey) && ['U','C','X','V','S'].includes(key))
+        ) {
+          e.preventDefault();
+          setToast('Fair Play Shield: Shortcut blocked.');
+          return;
+        }
+
+        if (key === 'ENTER' || key === 'BACKSPACE' || /^[A-Z]$/.test(key)) {
+          handleKey(key);
+        }
+      });
+
+      ['copy','cut','paste','contextmenu','dragstart'].forEach(ev => {
+        document.addEventListener(ev, (e) => {
+          if (e.target === pinInput) return;
+          e.preventDefault();
+        });
+      });
+
+      function handleLeaveAttempt() {
+        if (roundActive && !modalOpen && !hostModalOpen) {
+          startNewRound('Tab switch detected — dealt a new random word!');
+        }
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) handleLeaveAttempt();
+      });
+
+      document.getElementById('newTrialBtn').addEventListener('click', () => startNewRound());
+      resultActionBtn.addEventListener('click', () => startNewRound());
+
+      document.getElementById('openHostBtn').addEventListener('click', () => {
+        hostModalOpen = true;
+        hostModal.classList.add('open');
+        pinInput.value = '';
+        hostControls.style.display = 'none';
+      });
+      document.getElementById('closeHostBtn').addEventListener('click', () => {
+        hostModalOpen = false;
+        hostModal.classList.remove('open');
+      });
+      document.getElementById('unlockHostBtn').addEventListener('click', () => {
+        if (pinInput.value.trim() === HOST_PIN) {
+          hostControls.style.display = 'block';
+          updateStockUI();
+        } else {
+          setToast('Incorrect host PIN.');
+        }
+      });
+      document.getElementById('resetStockBtn').addEventListener('click', () => setStock(1));
+      document.getElementById('markClaimedBtn').addEventListener('click', () => setStock(0));
+
+      window.addEventListener('resize', () => {
+        if (targetHint) renderClueCanvas(targetHint);
+      });
+
+      startNewRound();
+    })();
+  </script>
+</body>
+</html>
