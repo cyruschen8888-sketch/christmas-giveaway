@@ -280,7 +280,6 @@
       font-weight: 600;
     }
 
-    /* Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -372,7 +371,6 @@
 
   <div class="shield-badge">🛡️ Fair Play Shield Active</div>
 
-  <!-- Winner / Round End Modal -->
   <div id="resultModal" class="modal-backdrop">
     <div class="modal">
       <h2 id="resultTitle">Victory!</h2>
@@ -381,7 +379,6 @@
     </div>
   </div>
 
-  <!-- Host Admin Modal -->
   <div id="hostModal" class="modal-backdrop">
     <div class="modal">
       <h2>Host Stock Panel</h2>
@@ -401,14 +398,14 @@
 
   <script>
     (() => {
-      const STORAGE_STOCK_KEY = 'xmas_wordle_nitro_stock_v2';
+      const STORAGE_STOCK_KEY = 'xmas_wordle_nitro_stock_v3';
       const HOST_PIN = '1225';
       const SHIFT = 3;
 
-      // Safe curated 5-letter Christmas word bank encoded with simple shift(+3) then Base64
+      // ASCII-only strings so btoa/atob never fail on non-Latin1 punctuation
       const RAW_WORDS = [
         ['SANTA', 'Jolly man in a red suit who delivers gifts by sleigh.'],
-        ['BELLS', 'They jingle loudly on Santa’s sleigh all through the night.'],
+        ['BELLS', 'They jingle loudly on Santas sleigh all through the night.'],
         ['CAROL', 'A traditional festive song sung by choirs in December.'],
         ['HOLLY', 'Prickly green leaves paired with bright red winter berries.'],
         ['GIFTS', 'Wrapped surprises piled neatly beneath the glowing tree.'],
@@ -422,17 +419,16 @@
       ];
 
       function encodeStr(str) {
-        const shifted = str.split('').map(c => String.fromCharCode(c.charCodeAt(0) + SHIFT)).join('');
+        const shifted = str.split('').map(c => String.fromCharCode((c.charCodeAt(0) + SHIFT) % 256)).join('');
         return btoa(shifted);
       }
       function decodeStr(b64) {
         const shifted = atob(b64);
-        return shifted.split('').map(c => String.fromCharCode(c.charCodeAt(0) - SHIFT)).join('');
+        return shifted.split('').map(c => String.fromCharCode((c.charCodeAt(0) - SHIFT + 256) % 256)).join('');
       }
 
       const WORD_BANK = RAW_WORDS.map(([w, h]) => ({ w: encodeStr(w), h: encodeStr(h) }));
 
-      // State
       let targetWord = '';
       let targetHint = '';
       let currentRow = 0;
@@ -444,7 +440,6 @@
       let hostModalOpen = false;
       let lastIndex = -1;
 
-      // Elements
       const boardEl = document.getElementById('board');
       const kbEl = document.getElementById('keyboard');
       const statusToast = document.getElementById('statusToast');
@@ -459,7 +454,6 @@
       const hostControls = document.getElementById('hostControls');
       const hostStockText = document.getElementById('hostStockText');
 
-      // Safe storage helpers
       function getStock() {
         try {
           const val = localStorage.getItem(STORAGE_STOCK_KEY);
@@ -490,64 +484,63 @@
         hostStockText.textContent = `Current Stock: ${s} / 1`;
       }
 
-      // Draw obfuscated riddle onto DPR-scaled canvas
       function renderClueCanvas(text) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const cssWidth = clueCanvas.clientWidth || 440;
-        const cssHeight = 76;
-        clueCanvas.width = cssWidth * dpr;
-        clueCanvas.height = cssHeight * dpr;
-        const ctx = clueCanvas.getContext('2d');
-        ctx.scale(dpr, dpr);
+        try {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const cssWidth = clueCanvas.clientWidth || 440;
+          const cssHeight = 76;
+          clueCanvas.width = Math.max(1, Math.floor(cssWidth * dpr));
+          clueCanvas.height = Math.max(1, Math.floor(cssHeight * dpr));
+          const ctx = clueCanvas.getContext('2d');
+          if (!ctx) return;
+          ctx.scale(dpr, dpr);
 
-        ctx.fillStyle = '#0a1b14';
-        ctx.fillRect(0, 0, cssWidth, cssHeight);
+          ctx.fillStyle = '#0a1b14';
+          ctx.fillRect(0, 0, cssWidth, cssHeight);
 
-        // Subtle festive noise lines
-        ctx.strokeStyle = 'rgba(245, 200, 107, 0.08)';
-        ctx.lineWidth = 1;
-        for (let i = 0; i < 10; i++) {
-          ctx.beginPath();
-          ctx.moveTo(Math.random() * cssWidth, 0);
-          ctx.lineTo(Math.random() * cssWidth, cssHeight);
-          ctx.stroke();
-        }
-
-        // Snow speckles
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-        for (let i = 0; i < 24; i++) {
-          ctx.beginPath();
-          ctx.arc(Math.random() * cssWidth, Math.random() * cssHeight, 1 + Math.random() * 1.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Word-wrap clue text
-        ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
-        ctx.fillStyle = '#f5c86b';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-
-        const words = text.split(' ');
-        const lines = [];
-        let line = '';
-        const maxWidth = cssWidth - 28;
-        for (const w of words) {
-          const test = line ? `${line} ${w}` : w;
-          if (ctx.measureText(test).width > maxWidth && line) {
-            lines.push(line);
-            line = w;
-          } else {
-            line = test;
+          ctx.strokeStyle = 'rgba(245, 200, 107, 0.08)';
+          ctx.lineWidth = 1;
+          for (let i = 0; i < 10; i++) {
+            ctx.beginPath();
+            ctx.moveTo(Math.random() * cssWidth, 0);
+            ctx.lineTo(Math.random() * cssWidth, cssHeight);
+            ctx.stroke();
           }
-        }
-        if (line) lines.push(line);
 
-        const lineHeight = 20;
-        const startY = cssHeight / 2 - ((lines.length - 1) * lineHeight) / 2;
-        lines.forEach((l, idx) => {
-          const jitterY = (Math.random() - 0.5) * 1.2;
-          ctx.fillText(l, cssWidth / 2, startY + idx * lineHeight + jitterY);
-        });
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+          for (let i = 0; i < 24; i++) {
+            ctx.beginPath();
+            ctx.arc(Math.random() * cssWidth, Math.random() * cssHeight, 1 + Math.random() * 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+          ctx.fillStyle = '#f5c86b';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          const words = text.split(' ');
+          const lines = [];
+          let line = '';
+          const maxWidth = cssWidth - 28;
+          for (const w of words) {
+            const test = line ? `${line} ${w}` : w;
+            if (ctx.measureText(test).width > maxWidth && line) {
+              lines.push(line);
+              line = w;
+            } else {
+              line = test;
+            }
+          }
+          if (line) lines.push(line);
+
+          const lineHeight = 20;
+          const startY = cssHeight / 2 - ((lines.length - 1) * lineHeight) / 2;
+          lines.forEach((l, idx) => {
+            const jitterY = (Math.random() - 0.5) * 1.2;
+            ctx.fillText(l, cssWidth / 2, startY + idx * lineHeight + jitterY);
+          });
+        } catch {}
       }
 
       function buildBoard() {
@@ -627,15 +620,19 @@
             currentCol--;
             grid[currentRow][currentCol] = '';
             const tile = document.getElementById(`tile-${currentRow}-${currentCol}`);
-            tile.textContent = '';
-            tile.classList.remove('filled');
+            if (tile) {
+              tile.textContent = '';
+              tile.classList.remove('filled');
+            }
           }
         } else if (/^[A-Z]$/.test(k)) {
           if (currentCol < 5) {
             grid[currentRow][currentCol] = k;
             const tile = document.getElementById(`tile-${currentRow}-${currentCol}`);
-            tile.textContent = k;
-            tile.classList.add('filled');
+            if (tile) {
+              tile.textContent = k;
+              tile.classList.add('filled');
+            }
             currentCol++;
           }
         }
@@ -653,144 +650,5 @@
         }
       }
 
-      // Two-pass duplicate-safe Wordle scoring
       function submitGuess() {
-        if (currentCol < 5) {
-          setToast('Enter 5 letters first!');
-          return;
-        }
-        const guess = grid[currentRow].join('');
-        const targetArr = targetWord.split('');
-        const result = Array(5).fill('absent');
-        const counts = {};
-
-        for (let i = 0; i < 5; i++) {
-          counts[targetArr[i]] = (counts[targetArr[i]] || 0) + 1;
-        }
-        // Pass 1: exact matches
-        for (let i = 0; i < 5; i++) {
-          if (guess[i] === targetArr[i]) {
-            result[i] = 'correct';
-            counts[guess[i]]--;
-          }
-        }
-        // Pass 2: present matches
-        for (let i = 0; i < 5; i++) {
-          if (result[i] === 'absent' && counts[guess[i]] > 0) {
-            result[i] = 'present';
-            counts[guess[i]]--;
-          }
-        }
-
-        for (let i = 0; i < 5; i++) {
-          const tile = document.getElementById(`tile-${currentRow}-${i}`);
-          tile.classList.add(result[i]);
-          updateKeyColor(guess[i], result[i]);
-        }
-
-        if (guess === targetWord) {
-          roundActive = false;
-          modalOpen = true;
-          const stock = getStock();
-          if (stock > 0) {
-            setStock(stock - 1);
-            resultTitle.textContent = '🎉 You Won!';
-            resultMessage.innerHTML = `You solved <strong>${targetWord}</strong>!<br><br>Your prize:<br><strong style="color:#f5c86b; font-size:1.15rem;">Discord Nitro (1 Month)</strong><br><br>Take a screenshot of this screen and DM the host to claim.`;
-          } else {
-            resultTitle.textContent = '🎄 Great Solve!';
-            resultMessage.innerHTML = `You solved <strong>${targetWord}</strong>! However, the <strong>Discord Nitro (1 Month)</strong> prize has already been claimed (0/1 left).`;
-          }
-          resultModal.classList.add('open');
-          return;
-        }
-
-        currentRow++;
-        currentCol = 0;
-
-        if (currentRow >= 6) {
-          roundActive = false;
-          modalOpen = true;
-          resultTitle.textContent = 'So Close!';
-          resultMessage.innerHTML = `The word was <strong>${targetWord}</strong>. Since trials are infinite, try a fresh word!`;
-          resultModal.classList.add('open');
-        }
-      }
-
-      // Keyboard input & anti-inspect shortcut blocking
-      document.addEventListener('keydown', (e) => {
-        if (hostModalOpen && document.activeElement === pinInput) return;
-
-        const key = e.key.toUpperCase();
         if (
-          e.key === 'F12' ||
-          ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I','J','C'].includes(key)) ||
-          ((e.ctrlKey || e.metaKey) && ['U','C','X','V','S'].includes(key))
-        ) {
-          e.preventDefault();
-          setToast('Fair Play Shield: Shortcut blocked.');
-          return;
-        }
-
-        if (key === 'ENTER' || key === 'BACKSPACE' || /^[A-Z]$/.test(key)) {
-          handleKey(key);
-        }
-      });
-
-      // Block copy/cut/paste/contextmenu outside PIN input
-      ['copy','cut','paste','contextmenu','dragstart'].forEach(ev => {
-        document.addEventListener(ev, (e) => {
-          if (e.target === pinInput) return;
-          e.preventDefault();
-        });
-      });
-
-      // Tab-switch / blur resets active round safely
-      function handleLeaveAttempt() {
-        if (roundActive && !modalOpen && !hostModalOpen) {
-          startNewRound('Tab switch detected — dealt a new random word!');
-        }
-      }
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) handleLeaveAttempt();
-      });
-      window.addEventListener('blur', () => {
-        setTimeout(() => {
-          if (!document.hasFocus()) handleLeaveAttempt();
-        }, 120);
-      });
-
-      // Buttons
-      document.getElementById('newTrialBtn').addEventListener('click', () => startNewRound());
-      resultActionBtn.addEventListener('click', () => startNewRound());
-
-      // Host modal
-      document.getElementById('openHostBtn').addEventListener('click', () => {
-        hostModalOpen = true;
-        hostModal.classList.add('open');
-        pinInput.value = '';
-        hostControls.style.display = 'none';
-      });
-      document.getElementById('closeHostBtn').addEventListener('click', () => {
-        hostModalOpen = false;
-        hostModal.classList.remove('open');
-      });
-      document.getElementById('unlockHostBtn').addEventListener('click', () => {
-        if (pinInput.value.trim() === HOST_PIN) {
-          hostControls.style.display = 'block';
-          updateStockUI();
-        } else {
-          setToast('Incorrect host PIN.');
-        }
-      });
-      document.getElementById('resetStockBtn').addEventListener('click', () => setStock(1));
-      document.getElementById('markClaimedBtn').addEventListener('click', () => setStock(0));
-
-      window.addEventListener('resize', () => {
-        if (targetHint) renderClueCanvas(targetHint);
-      });
-
-      startNewRound();
-    })();
-  </script>
-</body>
-</html>
